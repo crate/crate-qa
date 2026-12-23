@@ -96,6 +96,7 @@ class RollingUpgradeTest(NodeProvider, unittest.TestCase):
         cluster = self._new_cluster(path.from_version, nodes, settings=settings)
         cluster.start()
         node = cluster.node()
+        remote_node = None
         with connect(node.http_url, error_trace=True) as conn:
             new_shards = init_data(conn, node.version, shards, replicas)
             expected_active_shards += new_shards
@@ -173,6 +174,19 @@ class RollingUpgradeTest(NodeProvider, unittest.TestCase):
                                 remote_can_restore_new_partitions,
                                 remote_skips_new_partitions
                             )
+
+        # On the final upgrade step, upgrade the remote cluster as well and ensure replication of
+        # new partitions in both directions works again
+        if path == ROLLING_UPGRADES_V6[-1]:
+            assert remote_node is not None
+            print(f"    upgrade remote node to {path.to_version}")
+            # Keep the transport port, the local subscription connects to it
+            remote_node._settings["transport.tcp.port"] = remote_node.addresses.transport.port
+            remote_node = self.upgrade_node(remote_node, path.to_version)
+            with connect(cluster.node().http_url, error_trace=True) as conn, \
+                    connect(remote_node.http_url, error_trace=True) as remote_conn:
+                expected_active_shards += test_logical_replication_after_remote_upgrade(
+                    self, conn, remote_conn, partition=nodes + 1)
 
         # Finally validate that all shards (primaries and replicas) of all partitions are started
         # and writes into the partitioned table while upgrading were successful
@@ -634,6 +648,46 @@ def test_logical_replication_queries(self,
 
     # Number of shards added to the local cluster
     return new_shards
+
+
+def test_logical_replication_after_remote_upgrade(self, local_conn: Connection, remote_conn: Connection, partition: int) -> int:
+    """
+    After the remote subscriber is upgraded to the same version as the local publisher, partitions which
+    were skipped before must be restored, and replication of new partitions must work in both directions.
+    """
+    c = local_conn.cursor()
+    rc = remote_conn.cursor()
+    wait_for_active_shards(rc)
+
+    # Partitions skipped while the remote was on an older version are restored now
+    num_docs_x = num_docs(c, "doc.x_partitioned")
+    assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), num_docs_x))
+
+    def assert_x_partitioned_monitoring():
+        rc.execute("""
+            SELECT srsubstate, srsubstate_reason
+            FROM pg_subscription_rel
+            WHERE srrelid = 'doc.x_partitioned'::regclass
+        """)
+        self.assertEqual(rc.fetchone(), ["r", None])
+    assert_busy(assert_x_partitioned_monitoring)
+
+    # New partitions are replicated in both directions
+    expected_num_docs_x = num_docs_x
+    expected_num_docs_rx = num_docs(c, "doc.rx_partitioned")
+    for val in (1, 2, 3):
+        c.execute("insert into doc.x_partitioned values (?, ?)", (val, partition))
+        c.execute("refresh table doc.x_partitioned")
+        rc.execute("insert into doc.rx_partitioned values (?, ?)", (val, partition))
+        rc.execute("refresh table doc.rx_partitioned")
+        expected_num_docs_x += 1
+        expected_num_docs_rx += 1
+
+        assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), expected_num_docs_x))
+        assert_busy(lambda: self.assertEqual(num_docs(c, "doc.rx_partitioned"), expected_num_docs_rx))
+
+    # One new shard each for x_partitioned and rx_partitioned on the local cluster
+    return 2
 
 
 def num_docs(cursor, table_name):
