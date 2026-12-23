@@ -13,6 +13,10 @@ from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, Up
 # available on or after 6.4.6.
 PARTITION_REPLICATION_MIN_VERSION = (6, 4, 6)
 
+# Subscribers skip new tables/partitions created on a publisher with a higher major/minor version and
+# mark the relation as failed, instead of failing the whole subscription.
+LR_SKIP_INCOMPATIBLE_PARTITIONS_MIN_VERSION = (6, 5, 4)
+
 ROLLING_UPGRADES_V5 = (
     UpgradePath('5.9.x', '5.10.x'),
 )
@@ -147,7 +151,28 @@ class RollingUpgradeTest(NodeProvider, unittest.TestCase):
                     with connect(remote_node.http_url, error_trace=True) as remote_conn:
                         test_foreign_data_wrapper(self, conn, remote_conn)
                         if node.version >= (5, 10, 0):
-                            expected_active_shards += test_logical_replication_queries(self, conn, remote_conn, idx + 1, node.version)
+                            # A shard hosted on an upgraded node is written with the newer Lucene format, even if
+                            # its table/partition was created with the old version. As soon as a local node runs a
+                            # newer major/minor version, the remote subscriber, which is still on the old version,
+                            # might not be able to restore new partitions.
+                            local_has_newer_nodes = remote_node.version[:2] < new_node.version[:2]
+                            remote_can_restore_new_partitions = not local_has_newer_nodes
+                            # New tables/partitions are created with the version of the cluster's oldest node.
+                            # Only once all local nodes are upgraded, new partitions have the newer version which
+                            # the subscriber detects to skip them.
+                            all_nodes_upgraded = idx == nodes - 1
+                            remote_skips_new_partitions = (
+                                local_has_newer_nodes and all_nodes_upgraded and (remote_node.version >= LR_SKIP_INCOMPATIBLE_PARTITIONS_MIN_VERSION)
+                            )
+                            expected_active_shards += test_logical_replication_queries(
+                                self,
+                                conn,
+                                remote_conn,
+                                idx + 1,
+                                node.version,
+                                remote_can_restore_new_partitions,
+                                remote_skips_new_partitions
+                            )
 
         # Finally validate that all shards (primaries and replicas) of all partitions are started
         # and writes into the partitioned table while upgrading were successful
@@ -520,7 +545,13 @@ def init_logical_replication_data(self, local_conn: Connection, remote_conn: Con
     return new_shards
 
 
-def test_logical_replication_queries(self, local_conn: Connection, remote_conn: Connection, partition: int, version: tuple[int, int, int]) -> int:
+def test_logical_replication_queries(self,
+                                     local_conn: Connection,
+                                     remote_conn: Connection,
+                                     partition: int,
+                                     version: tuple[int, int, int],
+                                     remote_can_restore_new_partitions: bool,
+                                     remote_skips_new_partitions: bool) -> int:
     new_shards = 0
     c = local_conn.cursor()
     rc = remote_conn.cursor()
@@ -543,35 +574,65 @@ def test_logical_replication_queries(self, local_conn: Connection, remote_conn: 
 
     if version >= PARTITION_REPLICATION_MIN_VERSION:
 
-        num_completed_iterations = partition - 1
-        num_docs_added_per_iter = 4
-        initial_num_rows = 1
-        expected_num_docs = num_docs_added_per_iter * num_completed_iterations + initial_num_rows
+        # Current counts, the replicated tables can differ if new partitions were skipped in previous iterations
+        expected_num_docs_x = num_docs(rc, "doc.x_partitioned")
+        expected_num_docs_rx = num_docs(c, "doc.rx_partitioned")
 
         # Write to an existing partition 0
         c.execute("insert into doc.x_partitioned values (1, 0)")
         c.execute("refresh table doc.x_partitioned")
         rc.execute("insert into doc.rx_partitioned values (1, 0)")
         rc.execute("refresh table doc.rx_partitioned")
-        expected_num_docs += 1
+        expected_num_docs_x += 1
+        expected_num_docs_rx += 1
 
-        assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), expected_num_docs))
-        assert_busy(lambda: self.assertEqual(num_docs(c, "doc.rx_partitioned"), expected_num_docs))
+        assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), expected_num_docs_x))
+        assert_busy(lambda: self.assertEqual(num_docs(c, "doc.rx_partitioned"), expected_num_docs_rx))
 
         # Create a new partition, then verify replication after its initial restore.
+        # Replicating a partition created on a higher major/minor version to a subscriber with a lower
+        # version is not supported (e.g. the Lucene index format can be too new for the subscriber).
+        # If the remote subscriber cannot restore the new local partition, it is only created if the subscriber
+        # is able to skip it, otherwise only the old -> new direction is tested.
+        create_local_partition = remote_can_restore_new_partitions or remote_skips_new_partitions
         for val in (1, 2, 3):
-            c.execute("insert into doc.x_partitioned values (?, ?)", (val, partition))
-            c.execute("refresh table doc.x_partitioned")
+            if create_local_partition:
+                c.execute("insert into doc.x_partitioned values (?, ?)", (val, partition))
+                c.execute("refresh table doc.x_partitioned")
             rc.execute("insert into doc.rx_partitioned values (?, ?)", (val, partition))
             rc.execute("refresh table doc.rx_partitioned")
-            expected_num_docs += 1
+            expected_num_docs_rx += 1
+            if remote_can_restore_new_partitions:
+                expected_num_docs_x += 1
 
-            assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), expected_num_docs))
-            assert_busy(lambda: self.assertEqual(num_docs(c, "doc.rx_partitioned"), expected_num_docs))
+            assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), expected_num_docs_x))
+            assert_busy(lambda: self.assertEqual(num_docs(c, "doc.rx_partitioned"), expected_num_docs_rx))
 
-        new_shards += 2  # One new shard each for x_partitioned and rx_partitioned
+        if remote_skips_new_partitions:
+            # The new partition is skipped and the relation is marked as failed on the subscriber
+            def assert_x_partitioned_failed():
+                rc.execute("""
+                    SELECT srsubstate, srsubstate_reason
+                    FROM pg_subscription_rel
+                    WHERE srrelid = 'doc.x_partitioned'::regclass
+                """)
+                state, reason = rc.fetchone()
+                self.assertEqual(state, "e")
+                self.assertIn("has version higher than subscriber's minimal node version", reason)
+            assert_busy(assert_x_partitioned_failed)
 
-    # The same number of shards is added to local and remote clusters
+            # Replication of the existing partition continues
+            c.execute("insert into doc.x_partitioned values (1, 0)")
+            c.execute("refresh table doc.x_partitioned")
+            expected_num_docs_x += 1
+            assert_busy(lambda: self.assertEqual(num_docs(rc, "doc.x_partitioned"), expected_num_docs_x))
+
+        if create_local_partition:
+            new_shards += 2  # One new shard each for x_partitioned and rx_partitioned
+        else:
+            new_shards += 1  # Only the new shard of the replicated rx_partitioned
+
+    # Number of shards added to the local cluster
     return new_shards
 
 
