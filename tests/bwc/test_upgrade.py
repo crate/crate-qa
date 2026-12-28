@@ -392,14 +392,18 @@ class MetaDataCompatibilityTest(NodeProvider, unittest.TestCase):
         cluster.start()
         with connect(cluster.node().http_url, error_trace=True) as conn:
             cursor = conn.cursor()
-            cursor.execute('''
-                SELECT name, superuser
-                FROM sys.users
-                ORDER BY superuser, name;
-            ''')
-            rs = cursor.fetchall()
-            self.assertEqual(['user_a', False], rs[0])
-            self.assertEqual(['crate', True], rs[1])
+
+            def assert_users():
+                cursor.execute('''
+                    SELECT name, superuser
+                    FROM sys.users
+                    ORDER BY superuser, name;
+                ''')
+                self.assertEqual([['user_a', False], ['crate', True]], cursor.fetchall())
+
+            # Nodes can accept queries before the users are loaded from the recovered cluster state
+            assert_busy(assert_users)
+
             cursor.execute('''
                 SELECT fact(100);
             ''')
