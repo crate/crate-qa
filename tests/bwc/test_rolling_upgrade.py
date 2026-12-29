@@ -125,6 +125,7 @@ class RollingUpgradeTest(NodeProvider, unittest.TestCase):
 
             print(f"    upgrade node {idx} to {path.to_version}")
             new_node = self.upgrade_node(node, path.to_version)
+            cluster[idx] = new_node
 
             # Connect with crate user first and wait for shards to ensure recovery is finished
             with connect(cluster.node().http_url, error_trace=True) as conn:
@@ -142,7 +143,6 @@ class RollingUpgradeTest(NodeProvider, unittest.TestCase):
                 # has privilege
                 c.execute("EXPLAIN SELECT * FROM doc.v1")
 
-            cluster[idx] = new_node
             with connect(new_node.http_url, error_trace=True) as conn:
                 c = conn.cursor()
                 new_shards = self._test_queries_on_new_node(idx, c, node, new_node, nodes, shards, expected_active_shards)
