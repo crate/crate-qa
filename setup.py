@@ -30,7 +30,7 @@ setup(
     packages=["crate", "crate.qa"],
     install_requires=[
         'crate>=2.1.2',
-        'cr8>=0.29.1',
+        'cr8>=0.29.4',
         'Cython',
         'asyncpg>=0.21',
         'pyodbc',
