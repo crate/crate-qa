@@ -4,7 +4,8 @@
 pipeline {
   agent any
   parameters {
-    choice(name: 'EDITION', choices: ['EE', 'OSS'], description: 'Edition of the CrateDB nightly to test against')
+    choice(name: 'EDITION', choices: ['OSS', 'EE'], description: 'Edition of the CrateDB nightly to test against')
+    string(name: 'CRATE_EE_RELEASE_HOST', defaultValue: '', description: 'Host of the CrateDB EE package registry, required for EDITION=EE')
   }
   environment {
     CRATE_NIGHTLY = "${params.EDITION == 'EE' ? 'ee:latest-nightly' : 'latest-nightly'}"
@@ -16,6 +17,15 @@ pipeline {
     timeout(time: 4, unit: 'HOURS')
   }
   stages {
+    stage('Check parameters') {
+      steps {
+        script {
+          if (params.EDITION == 'EE' && !params.CRATE_EE_RELEASE_HOST) {
+            error('CRATE_EE_RELEASE_HOST is required for EDITION=EE')
+          }
+        }
+      }
+    }
     stage('Parallel') {
       parallel {
         stage('Lint python code') {
