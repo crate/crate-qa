@@ -221,7 +221,7 @@ pipeline {
               export LANG=en_US.UTF-8
 
               test -d env && rm -rf env
-              python3 -m venv env
+              python3.14 -m venv env
               . env/bin/activate
               python -m pip install -U cr8==0.27.2
               ./tests/client_tests/haskell/run.sh
