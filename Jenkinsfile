@@ -15,6 +15,11 @@ pipeline {
           steps {
             checkout scm
             sh '''
+              # Diagnostics: CrateDB ports and processes already present on this agent
+              echo "Agent: $NODE_NAME"
+              ss -ltn | grep -E ':(42|43|54)[0-9]{2} ' || true
+              pgrep -af CrateDB || true
+
               rm -rf .venv
               uv venv --python 3.14
               source .venv/bin/activate
