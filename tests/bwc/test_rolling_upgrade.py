@@ -7,7 +7,7 @@ from crate.client.exceptions import ProgrammingError
 from cr8.run_crate import CrateNode, wait_until
 from crate.qa.minio_svr import MinioServer, _is_up
 
-from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, UpgradePath, assert_busy
+from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, UpgradePath, assert_busy, FIXED_PORT_RANGE
 
 # The logical replication flow for partitioned tables requires https://github.com/crate/crate/pull/20292
 # available on or after 6.4.6.
@@ -514,7 +514,7 @@ def test_foreign_data_wrapper(self, local_conn: Connection, remote_conn: Connect
 
 
 def init_logical_replication_data(self, local_conn: Connection, remote_conn: Connection, local_transport_port: int, remote_transport_port: int, local_active_shards: int, remote_active_shards: int, version: tuple[int, int, int]) -> int:
-    assert 4300 <= local_transport_port <= 4310 and 4300 <= remote_transport_port <= 4310
+    assert local_transport_port in FIXED_PORT_RANGE and 4300 <= remote_transport_port <= 4310
 
     c = local_conn.cursor()
     rc = remote_conn.cursor()

@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import signal
+import socket
 import shutil
 import string
 import tempfile
@@ -42,6 +43,27 @@ def prepare_env(java_home_candidates: Iterable[str]) -> dict:
 
 def gen_id() -> str:
     return ''.join([random.choice(string.hexdigits) for x in range(12)])
+
+
+# Outside CrateDB's default port ranges, so nodes without fixed ports don't take them, and below the
+# Linux ephemeral range (32768+), so outgoing connections don't take them while a node restarts.
+FIXED_PORT_RANGE = range(10000, 32768)
+
+
+def free_ports(n: int) -> list[int]:
+    """ Random ports from FIXED_PORT_RANGE that can be bound at the moment """
+    ports: list[int] = []
+    while len(ports) < n:
+        port = random.choice(FIXED_PORT_RANGE)
+        if port in ports:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', port))
+            except OSError:
+                continue
+        ports.append(port)
+    return ports
 
 
 def test_settings(version: Tuple[int, int, int]) -> Dict[str, Any]:
@@ -274,7 +296,8 @@ class NodeProvider:
             'gateway.expected_nodes': num_nodes,
         }
         if explicit_discovery:
-            s["discovery.seed_hosts"] = ",".join(f"127.0.0.1:{4300 + x}" for x in range(num_nodes))
+            ports = free_ports(num_nodes)
+            s["discovery.seed_hosts"] = ",".join(f"127.0.0.1:{port}" for port in ports)
             s["cluster.initial_master_nodes"] = ",".join(f"{cluster_name}-{x}" for x in range(num_nodes))
         s.update(settings)
         nodes = []
@@ -282,7 +305,7 @@ class NodeProvider:
             node_settings = s.copy()
             node_settings['node.name'] = cluster_name + '-' + str(id)
             if explicit_discovery:
-                node_settings["transport.tcp.port"] = 4300 + id
+                node_settings["transport.tcp.port"] = ports[id]
             """ We want to preserve data_paths when we start cluster second time during a test.
             Path is taken from the first start.
             """
