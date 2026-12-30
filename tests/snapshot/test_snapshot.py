@@ -6,7 +6,7 @@ from cr8.run_crate import wait_until
 from crate.client import connect
 from crate.client.exceptions import ProgrammingError
 from crate.qa.minio_svr import MinioServer, _is_up
-from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, gen_id, assert_busy
+from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, gen_id, assert_busy, NIGHTLY
 
 
 class SnapshotOperationTest(NodeProvider, unittest.TestCase):
@@ -40,7 +40,7 @@ class SnapshotOperationTest(NodeProvider, unittest.TestCase):
             cluster_settings = {
                 'cluster.name': gen_id(),
             }
-            cluster = self._new_cluster('latest-nightly', num_nodes, settings=cluster_settings)
+            cluster = self._new_cluster(NIGHTLY, num_nodes, settings=cluster_settings)
             cluster.start()
 
             with connect(cluster.node().http_url, error_trace=True) as conn:

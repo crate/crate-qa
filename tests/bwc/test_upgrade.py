@@ -19,6 +19,7 @@ from crate.qa.tests import (
     insert_data,
     gen_id,
     prepare_env, timeout, assert_busy,
+    NIGHTLY,
 )
 
 from crate.qa.minio_svr import MinioServer, _is_up
@@ -53,7 +54,7 @@ UPGRADE_PATHS = (
         VersionDef('6.4', []),
         VersionDef('6.5.x', []),
         VersionDef('6.5', []),
-        VersionDef('latest-nightly', [])
+        VersionDef(NIGHTLY, [])
     )
 )
 
@@ -309,7 +310,7 @@ class StorageCompatibilityTest(NodeProvider, unittest.TestCase):
                     self.assertIn(name, accumulated_dynamic_column_names)
 
             # older versions had a bug that caused this to fail
-            if version in ('latest-nightly', '3.2'):
+            if version in (NIGHTLY, '3.2'):
                 # Test that partition and dynamic columns can be created
                 obj = {"t_" + version.replace('.', '_'): True}
                 args = (str(uuid4()), version, obj)
@@ -343,7 +344,7 @@ class MetaDataCompatibilityTest(NodeProvider, unittest.TestCase):
     SUPPORTED_VERSIONS = (
         VersionDef('2.3.x', []),
         VersionDef('3.3.x', []),
-        VersionDef('latest-nightly', [])
+        VersionDef(NIGHTLY, [])
     )
 
     def test_metadata_compatibility(self):
@@ -430,7 +431,7 @@ class DefaultTemplateMetaDataCompatibilityTest(NodeProvider, unittest.TestCase):
 
     SUPPORTED_VERSIONS = (
         VersionDef('3.0.x', []),
-        VersionDef('latest-nightly', [])
+        VersionDef(NIGHTLY, [])
     )
 
     def test_metadata_compatibility(self):
@@ -506,7 +507,7 @@ protocol = 'http')
 
     DROP_DOC_TABLE = 'DROP TABLE t1'
 
-    VERSION = ('5.0.x', 'latest-nightly')
+    VERSION = ('5.0.x', NIGHTLY)
 
     def test_snapshot_compatibility(self):
         """Test snapshot compatibility when upgrading 5.0.x -> latest-nightly

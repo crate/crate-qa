@@ -19,6 +19,8 @@ from crate.client.exceptions import ConnectionError as CrateConnectionError
 from crate.client.http import Client as CrateClient
 
 DEBUG = os.environ.get('DEBUG', 'false').lower() == 'true'
+# 'ee:latest-nightly' to run against the EE nightly, see Jenkinsfile
+NIGHTLY = os.environ.get('CRATE_NIGHTLY', 'latest-nightly')
 
 CRATEDB_0_57 = (0, 57, 0)
 
@@ -242,7 +244,7 @@ class CrateCluster:
 
 class NodeProvider:
 
-    CRATE_VERSION = os.environ.get('CRATE_VERSION', 'latest-nightly')
+    CRATE_VERSION = os.environ.get('CRATE_VERSION', NIGHTLY)
     CRATE_HEAP_SIZE = os.environ.get('CRATE_HEAP_SIZE', '1024m')
     DEBUG = os.environ.get('DEBUG', 'false').lower() == 'true'
 

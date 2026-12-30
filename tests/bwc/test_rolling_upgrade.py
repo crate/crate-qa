@@ -7,7 +7,7 @@ from crate.client.exceptions import ProgrammingError
 from cr8.run_crate import CrateNode, wait_until
 from crate.qa.minio_svr import MinioServer, _is_up
 
-from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, UpgradePath, assert_busy
+from crate.qa.tests import NodeProvider, insert_data, wait_for_active_shards, UpgradePath, assert_busy, NIGHTLY
 
 # The logical replication flow for partitioned tables requires https://github.com/crate/crate/pull/20292
 # available on or after 6.4.6.
@@ -38,7 +38,7 @@ ROLLING_UPGRADES_V6 = (
     UpgradePath('6.4.x', '6.4'),
     UpgradePath('6.4', '6.5.x'),
     UpgradePath('6.5.x', '6.5'),
-    UpgradePath('6.5', 'latest-nightly'),
+    UpgradePath('6.5', NIGHTLY),
 )
 
 

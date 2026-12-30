@@ -3,10 +3,10 @@ import unittest
 
 from collections import defaultdict
 from crate.client import connect
-from crate.qa.tests import NodeProvider, UpgradePath
+from crate.qa.tests import NodeProvider, UpgradePath, NIGHTLY
 from pathlib import Path
 
-UPGRADE_PATH = UpgradePath('5.9.x', 'latest-nightly')
+UPGRADE_PATH = UpgradePath('5.9.x', NIGHTLY)
 
 
 def _add_data(cursor, versions, count):

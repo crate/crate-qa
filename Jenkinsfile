@@ -3,6 +3,15 @@
 // https://www.jenkins.io/doc/book/pipeline/syntax/
 pipeline {
   agent any
+  parameters {
+    choice(name: 'EDITION', choices: ['EE', 'OSS'], description: 'Edition of the CrateDB nightly to test against')
+  }
+  environment {
+    CRATE_NIGHTLY = "${params.EDITION == 'EE' ? 'ee:latest-nightly' : 'latest-nightly'}"
+    // TODO: switch back to cr8 from PyPI once EE support is merged into crate/cr8
+    CR8_EE = "${params.EDITION == 'EE' ? 'git+https://codeberg.org/hariso/cr8@h/support-ee-distributions' : ''}"
+    CRATE_EE_TOKEN = credentials('cratedb-ee-read-token')
+  }
   options {
     timeout(time: 4, unit: 'HOURS')
   }
@@ -33,6 +42,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests/bwc && python -m unittest -vvv test_rolling_upgrade.RollingUpgradeTest.test_rolling_upgrade_5_to_5)
             '''
@@ -48,6 +58,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests/bwc && python -m unittest -vvv test_rolling_upgrade.RollingUpgradeTest.test_rolling_upgrade_5_to_6)
             '''
@@ -63,6 +74,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests/bwc && python -m unittest -vvv test_rolling_upgrade.RollingUpgradeOidTest.test_oid_behavior_during_rolling_upgrade_6_2_to_6_3)
             '''
@@ -78,6 +90,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests/bwc && python -m unittest -vvvf test_hotfix_downgrades.py)
             '''
@@ -93,6 +106,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests/bwc && python -m unittest -vvvf test_upgrade.py)
             '''
@@ -108,6 +122,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests/bwc && python -m unittest -vvvf test_recovery.py)
             '''
@@ -122,6 +137,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests && python -m unittest discover -vvvf -s restart)
             '''
@@ -136,6 +152,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests && python -m unittest discover -vvvf -s startup)
             '''
@@ -150,6 +167,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               git submodule update --init
               (cd tests && python -m unittest discover -vvvf -s sqllogic)
@@ -165,6 +183,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests && python -m unittest sqllogic/test_sqllogic_mixed_cluster.py)
             '''
@@ -179,6 +198,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
 
               (cd tests && python -m unittest discover -vvvf -s client_tests)
             '''
@@ -199,7 +219,7 @@ pipeline {
               test -d env && rm -rf env
               python3 -m venv env
               . env/bin/activate
-              python -m pip install -U cr8 crash
+              python -m pip install -U "${CR8_EE:-cr8}" crash
               cd ${HOME}/tests/client_tests/go
               test -f go.mod && rm go.mod
               test -f go.sum && rm go.sum
@@ -223,7 +243,7 @@ pipeline {
               test -d env && rm -rf env
               python3.14 -m venv env
               . env/bin/activate
-              python -m pip install -U cr8
+              python -m pip install -U "${CR8_EE:-cr8}"
               ./tests/client_tests/haskell/run.sh
             '''
           }
@@ -248,6 +268,7 @@ pipeline {
               uv venv --python 3.14
               source .venv/bin/activate
               uv pip install -U -e .
+              [ -z "$CR8_EE" ] || uv pip install -U "$CR8_EE"
               (cd tests/client_tests/vertx && ./run.sh)
             '''
           }
@@ -265,7 +286,7 @@ pipeline {
               test -d env && rm -rf env
               python3 -m venv env
               . env/bin/activate
-              python -m pip install -U cr8
+              python -m pip install -U "${CR8_EE:-cr8}"
               (cd tests/client_tests/rust/ && ./run.sh)
             '''
           }
@@ -293,7 +314,7 @@ pipeline {
               test -d env && rm -rf env
               python3 -m venv env
               . env/bin/activate
-              python -m pip install -U cr8
+              python -m pip install -U "${CR8_EE:-cr8}"
 
               # Get ready.
               cd tests/client_tests/node-postgres
@@ -322,7 +343,7 @@ pipeline {
               test -d env && rm -rf env
               python3 -m venv env
               . env/bin/activate
-              python -m pip install -U cr8
+              python -m pip install -U "${CR8_EE:-cr8}"
               (cd tests/client_tests/stock_npgsql && ./run.sh)
             '''
           }

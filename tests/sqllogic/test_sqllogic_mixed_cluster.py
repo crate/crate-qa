@@ -5,7 +5,7 @@ import pathlib
 import shutil
 import subprocess
 import unittest
-from crate.qa.tests import NodeProvider
+from crate.qa.tests import NodeProvider, NIGHTLY
 from sqllogic.sqllogictest import run_file
 
 INTEG_TESTS_PATH = pathlib.Path(__file__).parent.resolve() / 'integtests'
@@ -80,7 +80,7 @@ class SqlLogicMixedClusterTest(NodeProvider, unittest.TestCase):
             'lang.js.enabled': 'true'
         }
         version1 = '6.5.x'
-        version2 = 'latest-nightly'
+        version2 = NIGHTLY
         # Workaround to get mixed cluster
         # Upgrading is not the focus of the test
         cluster = self._new_cluster(version1, num_nodes=3, settings=settings)
