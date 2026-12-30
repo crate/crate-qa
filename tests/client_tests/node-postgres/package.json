@@ -21,8 +21,8 @@
   "author": "crate.io",
   "license": "Apache-2.0",
   "dependencies": {
-    "pg": "^8.11",
-    "pg-cursor": "^2.10"
+    "pg": "^8.23.1",
+    "pg-cursor": "^2.22.1"
   },
   "devDependencies": {
     "jest": "^29.7"
