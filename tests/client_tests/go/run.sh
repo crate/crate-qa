@@ -5,7 +5,7 @@ go mod tidy
 
 dir=$(dirname "$0")
 
-cr8 run-crate latest-nightly \
+cr8 run-crate "${CRATE_NIGHTLY:-latest-nightly}" \
     -- @crash --hosts '{node.http_url}' < "$dir/setup.sql" \
     -- @go run "$dir/basic_queries.go" \
         --hosts '{node.addresses.psql.host}' \
