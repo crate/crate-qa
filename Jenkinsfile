@@ -20,6 +20,8 @@ pipeline {
     stage('Check parameters') {
       steps {
         script {
+          // OSS and EE runs share the build history
+          currentBuild.description = params.EDITION
           if (params.EDITION == 'EE' && !params.CRATE_EE_RELEASE_HOST) {
             error('CRATE_EE_RELEASE_HOST is required for EDITION=EE')
           }
