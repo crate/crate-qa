@@ -25,6 +25,6 @@
     "pg-cursor": "^2.22.1"
   },
   "devDependencies": {
-    "jest": "^29.7"
+    "jest": "^30.5.2"
   }
 }
